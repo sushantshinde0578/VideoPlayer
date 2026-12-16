@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.coverage
+build/
+dist/
+# GPL binaries and generated media are not committed (PRD 17.10)
+ffmpeg/
+tests/media/
