@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 from videoeditor.commands.timeline_cmds import AddTrack, InsertClip, SetTransition
 from videoeditor.domain.model import Clip, Project, ProjectSettings
 from videoeditor.domain.transitions import Transition
+from videoeditor.services import audio_engine
 from videoeditor.services import autosave
 from videoeditor.services.settings import Settings
 from videoeditor.ui import project_dialogs, theme
@@ -415,13 +416,58 @@ def test_FR_PRV_08_playback_stops_at_end_or_loops(loaded, qtbot):
     assert loaded.playback.playing
 
 
+class FakeStream:
+    """A sound device that can be told to fail."""
+
+    def __init__(self, starts):
+        self.starts, self.active, self.time = starts, False, 0.0
+
+    def start(self):
+        if not self.starts:
+            raise RuntimeError("device is gone")
+        self.active = True
+
+    def abort(self):
+        self.active = False
+
+    def close(self, ignore_errors=True):
+        self.active = False
+
+
+@pytest.fixture
+def fake_output(monkeypatch):
+    def install(starts):
+        output = object.__new__(audio_engine._Output)
+        output.rate, output.source, output.stream = 48000, None, FakeStream(starts)
+        monkeypatch.setattr(audio_engine._Output, "current", output)
+        return output
+
+    return install
+
+
 def test_playback_without_sound_device(loaded, qtbot, monkeypatch):
-    def broken(*args):
+    def broken(rate):
         raise RuntimeError("no device")
 
-    monkeypatch.setattr("videoeditor.controllers.playback.AudioEngine", broken)
+    monkeypatch.setattr(audio_engine._Output, "get", broken)
     loaded.playback.play(1)
     qtbot.waitUntil(lambda: loaded.playback.position > 10, timeout=10000)
+
+
+def test_playback_when_sound_device_cannot_start(loaded, qtbot, fake_output):
+    fake_output(starts=False)
+    loaded.playback.play(1)
+    qtbot.waitUntil(lambda: loaded.playback.position > 10, timeout=10000)
+    assert audio_engine._Output.current is None  # looked up again next time
+
+
+def test_playback_pauses_when_sound_device_disappears(loaded, qtbot, fake_output):
+    output = fake_output(starts=True)
+    loaded.playback.play(1)
+    qtbot.waitUntil(lambda: output.stream.active, timeout=10000)
+    output.stream.active = False
+    qtbot.waitUntil(lambda: not loaded.playback.playing, timeout=10000)
+    assert audio_engine._Output.current is None
 
 
 # --- export --------------------------------------------------------------

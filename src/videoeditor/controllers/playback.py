@@ -15,6 +15,7 @@ from ..domain.plan import audio_pieces
 from ..domain.time import nominal_rate
 from ..services.audio_engine import AudioEngine
 from ..services.compositor import Compositor
+from ..services.ffmpeg_runner import FFmpegError
 from ..services.frame_cache import FrameCache, FrameProvider
 
 log = logging.getLogger(__name__)
@@ -114,6 +115,10 @@ class PreviewRenderer(QObject):
                     self.buffer.append((frame, image))
                     continue
             self.still_ready.emit(frame, image)
+            try:
+                compositor.provider.warm_up()
+            except FFmpegError as e:
+                log.warning("%s", e)
         compositor.provider.close()
 
 
@@ -235,10 +240,7 @@ class PlaybackController(QObject):
         self.dropped = 0
         self._origin, self._started = self.position, None
         if speed == 1 and audio_pieces(self.project):  # shuttling is silent
-            try:
-                self._engine = AudioEngine(self.project, self.position)
-            except Exception as e:  # no sound device: play video by the system clock
-                log.error("Audio output unavailable: %s", e)
+            self._engine = AudioEngine(self.project, self.position)
         self.renderer.play(self.project, self.position, speed, self.frame_size())
         self._waiting_since = time.perf_counter()
         self._timer.start()
@@ -248,6 +250,9 @@ class PlaybackController(QObject):
         self._timer.stop()
         self.speed = 0
         self.renderer.halt()
+        self._drop_engine()
+
+    def _drop_engine(self) -> None:
         if self._engine:
             self._engine.close()
             self._engine = None
@@ -267,7 +272,13 @@ class PlaybackController(QObject):
                 return
             if self._engine:
                 self._engine.start()
+                if self._engine.failed:  # no sound device: play by the system clock
+                    self._drop_engine()
             self._started = time.perf_counter()
+        if self._engine and self._engine.lost:
+            log.warning("The sound device disappeared during playback")
+            self.pause()
+            return
         if self._engine:
             elapsed = self._engine.position()
         else:

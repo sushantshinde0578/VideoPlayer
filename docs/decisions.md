@@ -61,3 +61,13 @@ failing never damages an existing file with the same name.
 
 **D-15 Ripple insert.** Dropping a clip on an occupied spot is refused by default, as in the PRD. Holding
 Ctrl while dropping at a cut shifts later clips right.
+
+**D-16 Warm decoders.** Starting an FFmpeg process is the slowest part of a seek, so one process per
+recently used asset (at most three) is started in advance and waits on stdin for its seek position
+(`-/ss pipe:0`, an FFmpeg 7 feature). Median seek at Half quality is 195 ms against a 300 ms target.
+Seeks fired with no pause between them outrun the warm process and take roughly 350-550 ms; only the
+latest request is drawn, so scrubbing does not queue up.
+
+**D-17 Audio output.** WASAPI is used instead of PortAudio's default (MME), cutting output delay from
+about 180 ms to 22 ms. The device stays open between plays because opening it takes about half a second.
+If it disappears, playback pauses and devices are looked up again on the next play.

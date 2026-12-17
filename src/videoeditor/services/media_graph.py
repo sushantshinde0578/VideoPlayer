@@ -31,7 +31,8 @@ def color_matrix(asset: Asset) -> str:
 @dataclass(frozen=True, slots=True)
 class VideoRead:
     input_args: list[str]
-    filters: str  # produces project-rate frames starting at the requested one
+    filters: str  # produces project-rate frames
+    skip: int = 0  # leading frames the reader must discard
 
 
 def video_read(asset: Asset, source_frame: int, fps: Fraction, count: int | None = None) -> VideoRead:
@@ -39,6 +40,7 @@ def video_read(asset: Asset, source_frame: int, fps: Fraction, count: int | None
 
     Seeking lands slightly early and the extra frames are dropped: a seek past the
     last decodable frame returns nothing, which would lose the end of slow sources.
+    With `count` the filters do the dropping; without it the caller drops `skip` frames.
     """
     length = asset.length_frames(fps) or 1
     first = min(max(0, source_frame), length - 1)
@@ -55,9 +57,8 @@ def video_read(asset: Asset, source_frame: int, fps: Fraction, count: int | None
     if count is not None:
         chain.append("tpad=stop=-1:stop_mode=clone")
         chain.append(f"trim=start_frame={lead}:end_frame={lead + count}")
-    elif lead:
-        chain.append(f"trim=start_frame={lead}")
-    return VideoRead(args, ",".join(chain))
+        lead = 0
+    return VideoRead(args, ",".join(chain), lead)
 
 
 def fitted_size(content: tuple[float, float], frame: tuple[int, int], scale: float) -> tuple[int, int]:

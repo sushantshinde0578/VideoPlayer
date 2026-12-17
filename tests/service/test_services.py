@@ -122,6 +122,22 @@ def test_frames_are_accurate_for_seek_sequential_and_reverse(media, tmp_path):
     backwards.close()
 
 
+def test_warm_decoder_gives_the_same_frames(media, tmp_path):
+    asset = frame_number_strip(media, tmp_path)
+    provider, cold = FrameProvider(FrameCache()), FrameProvider(FrameCache())
+    provider.get(asset, 0, FPS, (64, 64))
+    for frame in (88, 50):  # both too far ahead for the open stream
+        provider.warm_up()
+        (waiting,) = provider._warm.values()
+        assert provider.get(asset, frame, FPS, (64, 64)) == cold.get(asset, frame, FPS, (64, 64))
+        assert waiting in provider._streams  # it really was used
+    provider.warm_up()
+    (waiting,) = provider._warm.values()
+    provider.close()
+    cold.close()
+    assert waiting._proc.poll() is not None
+
+
 @pytest.mark.parametrize("name", ["test_720p_3s_noaudio.mp4", "test_vfr.mkv", "test_29.97.mp4"])
 @pytest.mark.parametrize("fps", ["24", "30", "60"])
 def test_last_frame_can_always_be_decoded(media, name, fps):
