@@ -28,6 +28,12 @@ The first run generates small sample clips in `tests\media`.
 Run `build.bat`. It installs the development tools, runs the tests, packages the app and checks that the
 result starts. It stops at the first failure.
 
+| Result in `dist` | Use |
+|---|---|
+| `VideoEditor\` | The app as a folder; opens in about a second |
+| `VideoEditor.exe` | The same app as one portable file; takes about 6 seconds to open |
+| `VideoEditor-<version>-setup.exe` | Installer, made only if [Inno Setup 6](https://jrsoftware.org/isinfo.php) is installed |
+
 ## Where things are
 
 | Path | Contents |

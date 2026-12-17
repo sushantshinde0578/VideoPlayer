@@ -71,3 +71,9 @@ latest request is drawn, so scrubbing does not queue up.
 **D-17 Audio output.** WASAPI is used instead of PortAudio's default (MME), cutting output delay from
 about 180 ms to 22 ms. The device stays open between plays because opening it takes about half a second.
 If it disappears, playback pauses and devices are looked up again on the next play.
+
+**D-18 Packaging.** The single exe is 107 MB (target under 150 MB) but takes about 6 seconds to open,
+because it unpacks about 250 MB each time; the target is 4 seconds. The folder build opens in 1.1 seconds.
+The build makes both: the folder is what the installer ships, and the single exe is the portable
+option. `installer/setup.iss` needs Inno Setup 6, which is not installed on the build machine, so the
+script has not been compiled yet.

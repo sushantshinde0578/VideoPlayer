@@ -1,6 +1,8 @@
 """Drives the real main window (off screen)."""
 
 import shutil
+import sys
+import threading
 from dataclasses import replace
 from fractions import Fraction
 
@@ -11,11 +13,12 @@ from PySide6.QtGui import QDragMoveEvent, QDropEvent, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 
+from videoeditor.app import CrashHandler
 from videoeditor.commands.timeline_cmds import AddTrack, InsertClip, SetTransition
 from videoeditor.domain.model import Clip, Project, ProjectSettings
 from videoeditor.domain.transitions import Transition
-from videoeditor.services import audio_engine
-from videoeditor.services import autosave
+from videoeditor.services import audio_engine, autosave, ffmpeg_runner
+from videoeditor.services.ffprobe import probe
 from videoeditor.services.settings import Settings
 from videoeditor.ui import project_dialogs, theme
 from videoeditor.ui.app_dialogs import SettingsDialog, ShortcutsDialog
@@ -663,3 +666,75 @@ def test_undo_200_clips_is_fast(window, qtbot, media):
         window.timeline.canvas.grab()
     assert (time.perf_counter() - started) / 10 < 0.033
     QApplication.processEvents()
+
+
+# --- whole app -----------------------------------------------------------
+
+
+def test_primary_scenario(window, qtbot, media, tmp_path):
+    """PRD section 2, through the same events a person causes."""
+    c, view = window.controller, window.timeline.view
+    c.open_project(Project.new("Promo"), tmp_path / "promo.vedit")  # 1080p, 30 fps
+    music = tmp_path / "music.mp3"
+    ffmpeg_runner.run("ffmpeg", ["-v", "error", "-i", str(media / "test_tone.wav"), str(music)])
+    names = ("test_1080p_5s.mp4", "test_720p_3s_noaudio.mp4", "test_29.97.mp4")
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(p)) for p in (*(media / n for n in names), music)])
+    window.bin.dropEvent(QDropEvent(QPointF(5, 5), Qt.DropAction.CopyAction, mime, LEFT, NONE))
+    qtbot.waitUntil(lambda: len(c.project.assets) == 4 and not window.tasks.labels, timeout=20000)
+    ids = {a.name: a.id for a in c.project.assets.values()}
+
+    view.set_zoom(2)
+    rows = {track.kind: round(top + height / 2) for track, top, height in view.rows()}
+    assert drop(window, [ids[n] for n in names], QPoint(2, rows["video"]))
+    assert drop(window, [ids["music.mp3"]], QPoint(2, rows["audio"]))
+
+    def clips():
+        return next(t for t in c.project.sequence.tracks if t.kind == "video").clips
+
+    first, second, third = (k.id for k in clips())
+    drag(window, point(window, first, 0.995), -60)  # trim 30 frames, then close the gap
+    assert get(window, first).duration == 120
+    c.select({second, third})
+    drag(window, point(window, second), -60)
+    assert [k.start for k in clips()][:2] == [0, 120]
+    c.select({second})
+    window.playback.seek(180)
+    QTest.keyClick(window, Qt.Key.Key_S)
+    assert len(clips()) == 4
+    c.select({second})
+    window.inspector.transition.setCurrentIndex(1)
+    assert get(window, second).transition_in.kind == "cross_dissolve"
+    window.playback.seek(0)
+    window.actions_["title"].trigger()
+    window.inspector.text.setPlainText("My promo")
+
+    window.playback.seek(60)
+    for _ in range(20):
+        window.actions_["undo"].trigger()
+    assert not clips()
+    for _ in range(20):
+        window.actions_["redo"].trigger()
+    assert len(clips()) == 4
+    assert window.save()
+
+    dialog = ExportDialog(c.project, tmp_path)
+    qtbot.addWidget(dialog)
+    with qtbot.waitSignal(dialog.exporter.finished, timeout=120000):
+        dialog.start()
+    result = probe(tmp_path / "Promo.mp4")
+    assert (result.width, result.height, result.fps, result.has_audio) == (1920, 1080, 30, True)
+    assert abs(result.duration - c.project.sequence.duration / 30) < 0.1
+
+
+def test_FR_APP_10_crash_is_logged_and_shown_once(qapp, qtbot, answers, caplog, monkeypatch):
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)  # both restored afterwards
+    monkeypatch.setattr(threading, "excepthook", threading.excepthook)
+    CrashHandler()._handle(ValueError, ValueError("boom"), None)
+    assert "ValueError: boom" in answers.shown[0][1] and "ValueError: boom" in caplog.text
+    handler = CrashHandler()  # must outlive the thread that reports to it
+    thread = threading.Thread(target=lambda: 1 / 0)
+    thread.start()
+    thread.join()
+    qtbot.waitUntil(lambda: len(answers.shown) == 2)
+    assert "ZeroDivisionError" in answers.shown[1][1] and handler is not None
