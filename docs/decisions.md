@@ -75,5 +75,6 @@ If it disappears, playback pauses and devices are looked up again on the next pl
 **D-18 Packaging.** The single exe is 107 MB (target under 150 MB) but takes about 6 seconds to open,
 because it unpacks about 250 MB each time; the target is 4 seconds. The folder build opens in 1.1 seconds.
 The build makes both: the folder is what the installer ships, and the single exe is the portable
-option. `installer/setup.iss` needs Inno Setup 6, which is not installed on the build machine, so the
-script has not been compiled yet.
+option. The installer (80 MB) is built with Inno Setup 6.7.3, a build-time tool only. It installs for the
+current user without administrator rights, and uninstalling keeps the data in `%APPDATA%\VideoEditor`.
+Nothing is code-signed (PRD decision D5), so Windows SmartScreen may warn about a downloaded copy.

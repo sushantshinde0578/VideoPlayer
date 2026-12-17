@@ -14,7 +14,7 @@ Latest full run: 151 tests passed, 0 failed. Coverage is 91% overall and 98% for
 | 4 Preview and playback | Complete | 30 s of 1080p with no dropped frames; seeks within target |
 | 5 Export | Complete | Six reference timelines match the preview; primary scenario passes |
 | 6 Titles, transitions, shell | Complete | Must-have features implemented and tested |
-| 7 Packaging and release | Open | Builds and passes smoke test; manual checks not done |
+| 7 Packaging and release | Open | Builds; installer tested; manual checks not done |
 
 ## Performance
 
@@ -34,14 +34,16 @@ Measured on an i5-11300H with 16 GB, using a 5-minute 1080p file.
 Checked automatically, from source: primary scenario, crash recovery, relink, 20 undos and redos,
 cancelled export leaves no partial file, theme contrast, 150% scaling (by screenshot).
 
+Installer, checked on the build machine with silent installs: install, shortcuts, start without Python on
+PATH, upgrade while the app is open, and uninstall, which removes the app and keeps user data.
+
 To do by hand (PRD 10.4):
 
-- [ ] Run the packaged app on a clean Windows machine without Python
+- [ ] Install and run the app on a clean Windows machine without Python, clicking through the installer
 - [ ] Do the primary scenario in the packaged app, with real footage and sound
 - [ ] Play an exported file in VLC and Windows Media Player
 - [ ] Kill the packaged app mid-edit and accept recovery on the next start
 - [ ] Look over both themes, and 125% and 150% scaling, on a real screen
-- [ ] Install Inno Setup 6, run `build.bat`, then test install and uninstall
 
 ## Known limits
 
